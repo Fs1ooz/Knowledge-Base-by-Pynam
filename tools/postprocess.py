@@ -15,6 +15,10 @@ MARK = "<!--site-extra-->"
 HEAD_INJECT = (MARK + '<link rel="stylesheet" href="extra/graphs.css"><link rel="stylesheet" href="extra/site.css">'
                '<script defer src="extra/site.js"></script>')
 
+# l'export mette gli snippet PRIMA del tema, quindi il tema li sovrascrive:
+# li ricarichiamo in fondo alla <head> perche' vincano come in Obsidian
+SNIPPETS_LAST = '<link rel="stylesheet" href="site-lib/styles/snippets.css" data-snippets-last>'
+
 # ---------------------------------------------------------------- utilita' HTML
 TAG_RE = re.compile(r"<(/?)div\b[^>]*>", re.I)
 
@@ -155,6 +159,19 @@ BG = {"transparent": "transparent", "primary": "var(--background-primary)", "sec
 COL = {"gray": "var(--background-modifier-border)", "accent": "var(--interactive-accent)", "muted": "var(--text-muted)",
        "text": "var(--text-normal)", "secondary": "var(--background-secondary)", "red": "#ef4444", "orange": "#f59e0b",
        "yellow": "#eab308", "green": "#22c55e", "cyan": "#06b6d4", "blue": "#3b82f6", "pink": "#ec4899"}
+
+def load_plugin_backgrounds():
+    """legge la mappa sfondi (b:...) da Advanced Multi Column nel vault"""
+    try:
+        js = open(os.path.join(VAULT, ".obsidian", "plugins", "advanced-multi-column", "main.js"), encoding="utf-8").read()
+        i = js.index("var oe={transparent:")
+        j = js.index("},Lt=", i)
+        for k, v in re.findall(r'"?([\w-]+)"?:"([^"]*)"', js[i + len("var oe={"):j]):
+            BG[k] = v
+    except Exception as e:
+        print("colori del plugin non letti:", e)
+
+load_plugin_backgrounds()
 
 def truthy(v):
     return v.strip().lower() in ("1", "true", "yes", "on")
@@ -353,6 +370,8 @@ def process_page(path, md_path, log):
         s, _ = build_columns(s, md_text, log)
     if MARK not in s and "</head>" in s:
         s = s.replace("</head>", HEAD_INJECT + "</head>", 1)
+    if SNIPPETS_LAST not in s and "</head>" in s:
+        s = s.replace("</head>", SNIPPETS_LAST + "</head>", 1)
     if s != orig:
         open(path, "w", encoding="utf-8").write(s)
         return True
