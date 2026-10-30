@@ -128,3 +128,59 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+/* folder notes: come il plugin Folder Notes in Obsidian.
+   La nota "Cartella/Cartella.md" sparisce dall'albero e cliccando il nome
+   della cartella si apre lei (la freccia continua ad aprire/chiudere). */
+(function () {
+  function link(title) {
+    const path = title.dataset.path;
+    if (!path) return null;
+    const name = path.split("/").pop();
+    const children = title.parentElement.querySelector(":scope > .nav-folder-children");
+    if (!children) return null;
+    for (const a of children.querySelectorAll(":scope > .nav-file > a.nav-file-title")) {
+      if (a.dataset.path === path + "/" + name + ".md") return a;
+    }
+    return null;
+  }
+
+  function here(href) {
+    try { return decodeURI(new URL(href, document.baseURI).pathname) === decodeURI(location.pathname); }
+    catch (e) { return false; }
+  }
+
+  function scan() {
+    document.querySelectorAll(".nav-folder-title[data-path]:not([data-fn])").forEach((title) => {
+      title.dataset.fn = "1";
+      const a = link(title);
+      if (!a) return;
+      title.classList.add("has-folder-note");
+      title.dataset.fnHref = a.getAttribute("href");
+      a.parentElement.classList.add("folder-note-hidden");
+    });
+    document.querySelectorAll(".nav-folder-title.has-folder-note").forEach((t) => {
+      t.classList.toggle("is-active", here(t.dataset.fnHref));
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    const title = e.target.closest && e.target.closest(".nav-folder-title.has-folder-note");
+    if (!title || e.target.closest(".collapse-icon")) return;
+    const a = link(title);
+    if (!a) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    a.click();
+  }, true);
+
+  function start() {
+    scan();
+    let t = 0;
+    new MutationObserver(() => { clearTimeout(t); t = setTimeout(scan, 50); })
+      .observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("popstate", () => setTimeout(scan, 50));
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

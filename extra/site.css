@@ -34,3 +34,11 @@ body.publish #center-content { min-height: 0 !important; height: 100% !important
 @media (max-width: 700px) {
   .columns-container.columns-site > .column-item { flex-basis: 100% !important; }
 }
+
+/* folder notes */
+.folder-note-hidden { display: none !important; }
+.nav-folder-title.has-folder-note .nav-folder-title-content {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
