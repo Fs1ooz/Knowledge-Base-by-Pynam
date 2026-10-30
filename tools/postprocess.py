@@ -358,6 +358,39 @@ def fix_graphs(s, md_text, log):
     return "".join(pieces), True
 
 # ---------------------------------------------------------------- pagina
+# ---------------------------------------------------------------- folder overview
+FO_ITEM = re.compile(r'<div class="(tree-item-self[^"]*)" data-path="([^"]+\.md)"[^>]*>(<div class="tree-item-inner[^"]*">.*?</div>)</div>', re.S)
+SOURCE_TO_TARGET = {}
+
+def fix_folder_overview(s):
+    """come in Obsidian: stile del contenitore, voci cliccabili, niente pulsante Edit"""
+    if "folder-overview" not in s:
+        return s
+    s = s.replace('<div class="block-language-folder-overview">',
+                  '<div class="block-language-folder-overview folder-overview-container">')
+    s = re.sub(r'<button class="folder-overview-edit-button">.*?</button>', "", s, flags=re.S)
+    def repl(m):
+        tgt = SOURCE_TO_TARGET.get(html.unescape(m.group(2)))
+        if not tgt:
+            return m.group(0)
+        return '<a class="%s" href="%s" style="display:block;text-decoration:none;color:inherit">%s</a>' % (
+            m.group(1), html.escape(tgt, quote=True), m.group(3))
+    return FO_ITEM.sub(repl, s)
+
+def restore_mathjax_fonts():
+    """l'export a volte cancella i font di MathJax: li rimette da tools/mathjax-fonts"""
+    src = os.path.join(SITE, "tools", "mathjax-fonts")
+    dst = os.path.join(SITE, "site-lib", "fonts")
+    if not os.path.isdir(src):
+        return
+    n = 0
+    for f in os.listdir(src):
+        d = os.path.join(dst, f)
+        if not os.path.exists(d) or os.path.getsize(d) == 0:
+            open(d, "wb").write(open(os.path.join(src, f), "rb").read()); n += 1
+    if n:
+        print("font MathJax ripristinati:", n)
+
 def process_page(path, md_path, log):
     s = open(path, encoding="utf-8").read()
     orig = s
@@ -368,6 +401,7 @@ def process_page(path, md_path, log):
     if md_text:
         s, _ = fix_graphs(s, md_text, log)
         s, _ = build_columns(s, md_text, log)
+    s = fix_folder_overview(s)
     if MARK not in s and "</head>" in s:
         s = s.replace("</head>", HEAD_INJECT + "</head>", 1)
     if SNIPPETS_LAST not in s and "</head>" in s:
@@ -456,11 +490,13 @@ def fix_moved_links():
         print("pagine con link a note spostate corretti:", fixed)
 
 def main():
+    restore_mathjax_fonts()
     if not sys.argv[3:]:
         compress_images()
         update_graphs_engine()
     meta = json.load(open(os.path.join(SITE, "site-lib", "metadata.json"), encoding="utf-8"))
     targets = {}
+    SOURCE_TO_TARGET.update(meta.get("sourceToTarget", {}))
     for src, tgt in meta.get("sourceToTarget", {}).items():
         if tgt.endswith(".html") and src.endswith(".md"):
             targets[tgt] = os.path.join(VAULT, src)
