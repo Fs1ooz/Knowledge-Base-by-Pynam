@@ -216,9 +216,33 @@ def style_attr(css, extra=""):
     return (' style="%s"' % html.escape(s, quote=True)) if s else ""
 
 # ---------------------------------------------------------------- colonne
+COLS_VERSION = 'data-cols="2"'
+MARKER_KINDS = ("p", "list", "quote", "table")  # blocchi che possono "inghiottire" un %% col-... %% attaccato
+
+def only_markers_block(blk):
+    return blk[0] == "p" and re.sub(r"%%.*?%%", "", "\n".join(blk[1]), flags=re.S).strip() == "" \
+        and any(MARKER.match(l.strip()) for l in blk[1])
+
+def flatten_columns(s, a, b):
+    """da un blocco gia' sistemato (colonne costruite) ritorna i div el-* nell'ordine originale"""
+    tag = s[a:s.find(">", a) + 1]
+    if "columns-site" not in classes(tag):
+        return [s[a:b]]
+    out = []
+    for ia, ib in children(s, s.find(">", a) + 1, s.rfind("</div>", 0, b)):
+        itag = s[ia:s.find(">", ia) + 1]
+        if "column-item" not in classes(itag):
+            continue  # separatori
+        pa = s.find("<div", s.find(">", ia) + 1)
+        pb = match_div(s, pa)
+        for ca, cb in children(s, s.find(">", pa) + 1, s.rfind("</div>", 0, pb)):
+            out.extend(flatten_columns(s, ca, cb))
+    return out
+
 def build_columns(s, md_text, log):
-    if "col-start" not in md_text or "columns-site" in s:
+    if "col-start" not in md_text or COLS_VERSION in s:
         return s, False
+    rebuild = "columns-site" in s  # pagina sistemata con la versione vecchia: si rifanno le colonne
     m = re.search(r'<div class="markdown-preview-sizer[^"]*"[^>]*>', s)
     if not m:
         return s, False
@@ -226,22 +250,40 @@ def build_columns(s, md_text, log):
     sizer_end = match_div(s, sizer_start)
     close_start = s.rfind("</div>", 0, sizer_end)
     kids = children(s, m.end(), close_start)
-    els = [(a, b) for a, b in kids if el_kind(classes(s[a:s.find(">", a) + 1])) and "mod-frontmatter" not in classes(s[a:s.find(">", a) + 1])]
-    blocks = md_blocks(md_text)
-    if len(els) != len(blocks):
-        log("  colonne saltate: %d blocchi nell'HTML, %d nella nota" % (len(els), len(blocks)))
+    def is_el(a):
+        c = classes(s[a:s.find(">", a) + 1])
+        return (el_kind(c) or "columns-site" in c) and "mod-frontmatter" not in c
+    spans = [(a, b) for a, b in kids if is_el(a)]
+    if not spans:
         return s, False
-    for (a, b), blk in zip(els, blocks):
-        k = el_kind(classes(s[a:s.find(">", a) + 1]))
+    chunks = []
+    for a, b in spans:
+        chunks.extend(flatten_columns(s, a, b))
+    blocks = md_blocks(md_text)
+    if rebuild:
+        blocks_html = [blk for blk in blocks if not only_markers_block(blk)]
+    else:
+        blocks_html = blocks
+    if len(chunks) != len(blocks_html):
+        log("  colonne saltate: %d blocchi nell'HTML, %d nella nota" % (len(chunks), len(blocks_html)))
+        return s, False
+    for chunk, blk in zip(chunks, blocks_html):
+        k = el_kind(classes(chunk[:chunk.find(">") + 1]))
         if blk[0].startswith("h") and k != blk[0]:
             log("  colonne saltate: struttura diversa (%s vs %s)" % (k, blk[0]))
             return s, False
+    it = iter(chunks)
+    pairs = []
+    for blk in blocks:
+        if rebuild and only_markers_block(blk):
+            pairs.append(("", blk))
+        else:
+            pairs.append((next(it), blk))
 
     # sequenza di eventi: ("el", html) oppure ("start"/"break"/"end", args)
     events = []
-    for (a, b), blk in zip(els, blocks):
-        chunk = s[a:b]
-        if blk[0] != "p":
+    for chunk, blk in pairs:
+        if blk[0] not in MARKER_KINDS:
             events.append(("el", chunk)); continue
         text = "\n".join(blk[1])
         mk_lines = [(idx, MARKER.match(l.strip())) for idx, l in enumerate(blk[1])]
@@ -274,8 +316,8 @@ def build_columns(s, md_text, log):
         cont_css = {}
         if "bg" in cst: cont_css["--columns-block-bg"] = BG[cst["bg"]]
         if "bc" in cst: cont_css["--columns-block-border-color"] = COL[cst["bc"]]
-        parts = ['<div class="columns-container columns-ui columns-reading columns-site%s"%s>' % (
-            " columns-custom-style" if cont_css else "", style_attr(cont_css))]
+        parts = ['<div class="columns-container columns-ui columns-reading columns-site%s" %s%s>' % (
+            " columns-custom-style" if cont_css else "", COLS_VERSION, style_attr(cont_css))]
         cols = level["cols"]
         total = sum(parse_args(a)[0] for a, _ in cols)
         for ci, (args, items) in enumerate(cols):
@@ -311,7 +353,7 @@ def build_columns(s, md_text, log):
     while stack:  # col-start senza col-end: chiude comunque
         emit(render(stack.pop()))
 
-    first, last = els[0][0], els[-1][1]
+    first, last = spans[0][0], spans[-1][1]
     s = s[:first] + "".join(out) + s[last:]
     return s, True
 
