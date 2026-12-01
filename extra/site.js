@@ -184,3 +184,66 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+/* schemi mermaid: l'export li lascia come codice, qui vengono disegnati come in Obsidian */
+(function () {
+  const CDN_MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+  let mermaidP = null, n = 0;
+
+  function load() {
+    if (mermaidP) return mermaidP;
+    mermaidP = new Promise((res, rej) => {
+      if (window.mermaid) return res(window.mermaid);
+      const s = document.createElement("script");
+      s.src = CDN_MERMAID; s.async = true;
+      s.onload = () => res(window.mermaid);
+      s.onerror = () => rej(new Error("mermaid non caricato"));
+      document.head.appendChild(s);
+    });
+    return mermaidP;
+  }
+
+  function config() {
+    const cs = getComputedStyle(document.body);
+    const v = (name, fallback) => (cs.getPropertyValue(name) || "").trim() || fallback;
+    const dark = document.body.classList.contains("theme-dark");
+    return {
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: dark ? "dark" : "default",
+      fontFamily: v("--font-text", "inherit"),
+      themeVariables: { darkMode: dark, fontFamily: v("--font-text", "inherit") },
+    };
+  }
+
+  function scan() {
+    const blocks = [...document.querySelectorAll("pre.language-mermaid:not([data-mm])")];
+    if (!blocks.length) return;
+    blocks.forEach((pre) => { pre.dataset.mm = "1"; });
+    load().then(async (mermaid) => {
+      mermaid.initialize(config());
+      for (const pre of blocks) {
+        const code = (pre.querySelector("code") || pre).textContent;
+        try {
+          const { svg } = await mermaid.render("site-mermaid-" + (++n), code);
+          const div = document.createElement("div");
+          div.className = "mermaid site-mermaid";
+          div.innerHTML = svg;
+          pre.replaceWith(div);
+        } catch (e) {
+          pre.dataset.mm = "errore";
+          console.warn("mermaid:", e);
+        }
+      }
+    }).catch((e) => console.warn(e));
+  }
+
+  function start() {
+    scan();
+    let t = 0;
+    new MutationObserver(() => { clearTimeout(t); t = setTimeout(scan, 50); })
+      .observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

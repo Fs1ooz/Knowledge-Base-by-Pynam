@@ -42,3 +42,7 @@ body.publish #center-content { min-height: 0 !important; height: 100% !important
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* schemi mermaid */
+.site-mermaid { display: flex; justify-content: center; margin: 0.8em 0; overflow-x: auto; }
+.site-mermaid svg { max-width: 100%; height: auto; }
