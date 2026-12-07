@@ -164,9 +164,11 @@ def load_plugin_backgrounds():
     """legge la mappa sfondi (b:...) da Advanced Multi Column nel vault"""
     try:
         js = open(os.path.join(VAULT, ".obsidian", "plugins", "advanced-multi-column", "main.js"), encoding="utf-8").read()
-        i = js.index("var oe={transparent:")
-        j = js.index("},Lt=", i)
-        for k, v in re.findall(r'"?([\w-]+)"?:"([^"]*)"', js[i + len("var oe={"):j]):
+        # il nome della variabile cambia a ogni versione del plugin (oe, ne, ...)
+        m = re.search(r'var [\w$]+=\{(transparent:"[^}]*)\}', js)
+        if not m:
+            raise ValueError("mappa sfondi non trovata")
+        for k, v in re.findall(r'"?([\w-]+)"?:"([^"]*)"', m.group(1)):
             BG[k] = v
     except Exception as e:
         print("colori del plugin non letti:", e)
